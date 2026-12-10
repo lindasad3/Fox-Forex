@@ -46,16 +46,9 @@ jobs:
       - run: python -m pip install -r requirements-windows.txt
       - name: Install MetaTrader 5
         run: ./deploy/ci/install_mt5.ps1
-      - name: Close MT5 start-up dialogs (background)
-        run: |
-          Start-Process python -WindowStyle Hidden -WorkingDirectory $PWD `
-            -RedirectStandardOutput "$env:RUNNER_TEMP\dialogs.log" -RedirectStandardError "$env:RUNNER_TEMP\dialogs.err" `
-            -ArgumentList "-u", "$PWD\deploy\ci\mt5_dialogs.py", "22"
-          Start-Sleep -Seconds 3
-          Get-Content "$env:RUNNER_TEMP\dialogs.log", "$env:RUNNER_TEMP\dialogs.err" -ErrorAction SilentlyContinue
       - name: Probe (no account, no order)
         if: env.CMD == 'probe'
-        run: python deploy/ci/mt5_probe.py
+        run: ./deploy/ci/mt5_step.ps1 -Command probe
       - name: Restore agent state (branch agent-state)
         if: env.CMD != 'probe'
         shell: bash
@@ -67,20 +60,13 @@ jobs:
           else
             echo "no agent-state branch yet: first run"
           fi
-      - name: Start the MT5 terminal (logged in)
-        if: env.CMD != 'probe'
-        env:
-          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
-          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
-          MT5_SERVER: ${{ secrets.MT5_SERVER }}
-        run: ./deploy/ci/start_mt5.ps1
       - name: Agent ${{ env.CMD }}
         if: env.CMD != 'probe'
         env:
           MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
           MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
           MT5_SERVER: ${{ secrets.MT5_SERVER }}
-        run: python -m foxforex.cli --config config/mt5_demo.toml $env:CMD
+        run: ./deploy/ci/mt5_step.ps1 -Command $env:CMD
       - name: Summary
         if: always() && env.CMD != 'probe'
         shell: bash
