@@ -104,6 +104,11 @@ MT5, se connecte au compte démo, fait un passage de l'agent puis s'arrête. Les
 serveur du courtier entre deux passages. La mémoire de l'agent est gardée sur la branche
 `agent-state`.
 
+L'agent ne passe pas par la bibliothèque Python officielle `MetaTrader5`, dont la liaison avec le
+terminal échoue (`IPC timeout`, -10005) sur les versions récentes de MT5. Un petit script MQL5,
+`deploy/mt5/FoxBridge.mq5`, tourne dans le terminal et échange des fichiers avec l'agent
+(`broker/mt5_bridge.py`). Toute la logique (stratégie, risque, garde-fous) reste en Python.
+
 1. Dans **Settings → Secrets and variables → Actions → New repository secret**, créez
    `MT5_LOGIN` (numéro du compte **démo**), `MT5_PASSWORD` (son mot de passe) et `MT5_SERVER`
    (nom du serveur, tel qu'affiché dans MT5 à la connexion).

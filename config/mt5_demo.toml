@@ -25,6 +25,9 @@ magic = 20261210                    # identifies Fox-Forex positions in the term
 deviation_points = 20               # max slippage accepted on market orders (points)
 # symbol_map = { EURUSD = "EURUSD.pro" }   # only if automatic resolution fails
 # server_utc_offset = 2                    # only if automatic detection is wrong
+# transport = "files"                      # talk through the FoxBridge.mq5 script instead of the
+#                                          # MetaTrader5 package (IPC timeout on recent builds);
+#                                          # the GitHub workflow always uses "files"
 
 [strategy]
 kind = "MeanReversion"

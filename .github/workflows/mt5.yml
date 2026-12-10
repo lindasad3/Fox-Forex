@@ -21,6 +21,9 @@ on:
         default: check
         type: choice
         options: [probe, check, run, status, gate]
+      setup_url:
+        description: "lien(s) de l'installateur MT5 du courtier (optionnel)"
+        default: ""
 concurrency:
   group: foxforex-mt5
   cancel-in-progress: false
@@ -35,7 +38,7 @@ jobs:
       CMD: ${{ inputs.command || 'run' }}
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
-      MT5_SETUP_URL: ${{ vars.MT5_SETUP_URL }}
+      MT5_SETUP_URL: ${{ inputs.setup_url || vars.MT5_SETUP_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

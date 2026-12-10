@@ -1,10 +1,19 @@
 # Installs the MetaTrader 5 terminal on a fresh GitHub Windows runner and
 # exports MT5_PATH. A broker-branded installer can be given in MT5_SETUP_URL.
 $ErrorActionPreference = "Stop"
-$url = $env:MT5_SETUP_URL
-if (-not $url) { $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe" }
+# MT5_SETUP_URL may list several links (space separated): the first one that
+# downloads is used; MetaQuotes' generic installer is the last resort.
+$urls = @(($env:MT5_SETUP_URL -split '\s+') | Where-Object { $_ }) +
+        "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
 $setup = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
-Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
+$ok = $false
+foreach ($url in $urls) {
+    try {
+        Invoke-WebRequest -Uri $url -OutFile $setup -UseBasicParsing
+        if ((Get-Item $setup).Length -gt 100000) { Write-Host "installer: $url"; $ok = $true; break }
+    } catch { Write-Host "installer not available: $url ($($_.Exception.Message))" }
+}
+if (-not $ok) { throw "no MT5 installer could be downloaded" }
 $p = Start-Process -FilePath $setup -ArgumentList "/auto" -PassThru
 if (-not $p.WaitForExit(600000)) { throw "MT5 setup did not finish within 10 minutes" }
 $term = $null
