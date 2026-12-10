@@ -1,0 +1,14 @@
+21:58:13 terminal pids [2336] windows []
+21:58:13 alive
+21:58:18 terminal pids [2336] windows [('MetaTrader 5 - Netting - EURUSD,H1', False), ('Open an Account', True)]
+21:58:19 closed 'Open an Account'
+21:58:21 terminal pids [2336] windows [('MetaTrader 5 - Netting - EURUSD,H1', False)]
+21:59:14 alive
+21:59:16 terminal pids [2336] windows [('MetaTrader 5 - Netting - EURUSD,H1', False), ('Welcome to LiveUpdate', True)]
+21:59:18 closed 'Welcome to LiveUpdate'
+21:59:20 terminal pids [2336] windows [('MetaTrader 5 - Netting - EURUSD,H1', False)]
+22:00:01 terminal pids [] windows []
+22:00:07 terminal pids [9232] windows [('MetaTrader 5 - Netting - EURUSD,H1', False), ('Open an Account', True)]
+22:00:08 closed 'Open an Account'
+22:00:10 terminal pids [9232] windows [('MetaTrader 5 - Netting - EURUSD,H1', False)]
+22:00:14 alive
