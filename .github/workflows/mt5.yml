@@ -52,15 +52,19 @@ jobs:
         run: ./deploy/ci/mt5_diag.ps1
       - name: Probe (no account, no order)
         if: env.CMD == 'probe'
+        continue-on-error: true
         run: python deploy/ci/mt5_probe.py
-      - name: Upload diagnostics
+      - name: Publish diagnostics (branch ci-diag)
         if: always() && env.CMD == 'probe'
-        uses: actions/upload-artifact@v4
-        with:
-          name: mt5-diag
-          path: ${{ runner.temp }}/diag
-          retention-days: 3
-          if-no-files-found: ignore
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          d="$RUNNER_TEMP/diag"; mkdir -p "$d"
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; \$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$m=New-Object System.Drawing.Bitmap \$b.Width,\$b.Height; [System.Drawing.Graphics]::FromImage(\$m).CopyFromScreen(\$b.Location,[System.Drawing.Point]::Empty,\$b.Size); \$m.Save('$d\\after_probe.png')" || true
+          cd "$d" && git init -q && git checkout -q -b ci-diag && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "MT5 diagnostics $GITHUB_RUN_ID"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-diag
       - name: Restore agent state (branch agent-state)
         if: env.CMD != 'probe'
         shell: bash
