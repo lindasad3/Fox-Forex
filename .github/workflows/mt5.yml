@@ -101,15 +101,13 @@ jobs:
           git add -A
           git commit -qm "state $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "state unchanged"; exit 0; }
           for i in 1 2 3 4; do git push -q origin HEAD:refs/heads/agent-state && break; sleep $((2**i)); done
-      - name: Diagnostics
-        if: always() && (env.CMD == 'probe' || failure())
-        run: ./deploy/ci/mt5_diag.ps1
       - name: Publish diagnostics (branch ci-diag)
         if: always() && (env.CMD == 'probe' || failure())
         shell: bash
         env:
           TOKEN: ${{ github.token }}
         run: |
+          [ -d "$RUNNER_TEMP/diag" ] || exit 0
           cd "$RUNNER_TEMP/diag" && git init -q && git checkout -q -b ci-diag && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "MT5 diagnostics $GITHUB_RUN_ID"
           git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-diag

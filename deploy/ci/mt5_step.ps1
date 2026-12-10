@@ -30,4 +30,9 @@ if ($Command -eq "probe") {
 } else {
     python -m foxforex.cli --config config/mt5_demo.toml $Command
 }
-exit $LASTEXITCODE
+$code = $LASTEXITCODE
+if ($code -ne 0 -or $Command -eq "probe") {
+    # while the terminal is still alive (GitHub stops it with this step)
+    & "$PSScriptRoot\mt5_diag.ps1"
+}
+exit $code

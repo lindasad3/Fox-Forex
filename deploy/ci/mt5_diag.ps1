@@ -9,6 +9,8 @@ try {
     [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $bmp.Save((Join-Path $out "screen.png"))
 } catch { "screenshot failed: $_" }
+"terminal processes:"; Get-Process terminal64 -ErrorAction SilentlyContinue | ForEach-Object { "  pid=$($_.Id) title='$($_.MainWindowTitle)'" }
+"bridge folder:"; Get-ChildItem "$env:APPDATA\MetaQuotes\Terminal\Common\Files\FoxBridge" -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }
 $logs = @(Get-ChildItem (Split-Path $env:MT5_PATH), "$env:APPDATA\MetaQuotes" -Recurse -Filter *.log -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -ne "metaeditor.log" -and $_.Directory.Name -eq "logs" })
 foreach ($l in $logs) {
