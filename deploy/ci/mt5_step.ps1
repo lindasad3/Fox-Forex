@@ -24,6 +24,7 @@ Start-Process -FilePath $env:MT5_PATH -ArgumentList "/portable", "/config:`"$ini
 Start-Sleep -Seconds 20
 Remove-Item $ini -Force
 $env:FOXFOREX_MT5_TRANSPORT = "files"
+$env:PYTHONPATH = (Resolve-Path "$PSScriptRoot\..\..").Path
 if ($Command -eq "probe") {
     python "$PSScriptRoot\mt5_probe.py"
 } else {
