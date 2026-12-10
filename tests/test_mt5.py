@@ -123,3 +123,59 @@ def test_agent_end_to_end_on_mt5_demo(tmp_path):
     rec = [f for f in st["forward"] if f["symbol"] == first["symbol"]][0]
     assert rec["r"] == pytest.approx(-1.0, abs=0.15)  # stopped out ~ -1R
     assert out["mode"] == "practice"
+
+
+# ------------------------------------------------------------ VPS robustness
+def test_waits_for_terminal_started_by_initialize():
+    fake = FakeMT5(WED_2005, connect_after=3)  # e.g. right after a VPS reboot
+    naps = []
+    b = MT5Broker(fake, clock=lambda: fake.now, sleep=naps.append)
+    assert b.login == fake.acc.login and naps == [5.0, 5.0, 5.0]
+
+
+def test_gives_up_cleanly_if_terminal_never_connects():
+    fake = FakeMT5(WED_2005, connect_after=10**6)
+    with pytest.raises(SystemExit, match="non connecté"):
+        MT5Broker(fake, clock=lambda: fake.now, sleep=lambda s: None, connect_timeout_s=20)
+
+
+def test_refuses_account_where_broker_forbids_algo_trading():
+    fake = FakeMT5(WED_2005, trade_expert=False)
+    with pytest.raises(SystemExit, match="trade_expert"):
+        MT5Broker(fake, clock=lambda: fake.now)
+
+
+def test_unsupported_filling_mode_falls_back_and_is_remembered():
+    fake, b = make(accepted_fills=(1,))  # server only accepts IOC although the symbol advertises FOK
+    b.market_order("EURUSD", 10_000, 1.09, tag="foxforex")
+    assert [r["type_filling"] for r in fake.sent] == [fake.ORDER_FILLING_FOK, fake.ORDER_FILLING_IOC]
+    b.market_order("EURUSD", 10_000, 1.09, tag="foxforex")
+    assert fake.sent[-1]["type_filling"] == fake.ORDER_FILLING_IOC and len(fake.sent) == 3
+
+
+def test_fill_price_taken_from_position_when_server_returns_zero():
+    fake, b = make(zero_price_fills=True)
+    f = b.market_order("EURUSD", 10_000, 1.09, tag="foxforex")
+    assert f.price == pytest.approx(fake.positions[int(f.trade_id)].price_open) and f.price > 1
+    assert f.units == 10_000
+
+
+def test_check_verdict_lists_problems_in_plain_language():
+    from foxforex.cli import check_problems
+
+    fake, b = make(currency="USD", equity=100_000.0)
+    cfg = A.AgentConfig(mode="practice", broker="mt5", symbols=["EURUSD", "GBPUSD"], initial_capital=100_000.0,
+                        strategy={"kind": "MeanReversion", "params": {"timeframe": "D1", "n": 20, "z_entry": 2.0}},
+                        risk=RiskConfig(min_units=1000, unit_step=1000))
+    now = pd.Timestamp(WED_2005, unit="s", tz="UTC")
+    info = b.diagnostics(cfg.symbols)
+    assert info["d1_bars_available"] >= cfg.build_strategy().warmup() + 60 and info["terminal"]["connected"] is True
+    assert check_problems(cfg, info, b.account().nav, now) == []
+    # demo balance different from the config, a missing symbol, short and stale history
+    bad = dict(info, symbols=dict(info["symbols"], GBPUSD={"error": "symbole GBPUSD introuvable"}),
+               d1_bars_available=30, last_complete_D1_bar_utc="2026-01-02 20:00:00+00:00")
+    probs = check_problems(cfg, bad, 10_000.0, now)
+    assert any("initial_capital = 10000" in p for p in probs)
+    assert any(p.startswith("GBPUSD") for p in probs)
+    assert any("historique insuffisant" in p for p in probs)
+    assert any("trop ancienne" in p for p in probs)

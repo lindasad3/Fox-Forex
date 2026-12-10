@@ -154,10 +154,40 @@ def cmd_check(a):
     acct = b.account()
     info["equity_usd"] = round(acct.nav, 2)
     info["config_initial_capital"] = cfg.initial_capital
-    mins = [v.get("min_units") for v in info.get("symbols", {}).values() if isinstance(v, dict) and v.get("min_units")]
-    if mins and max(mins) > cfg.risk.min_units:
-        info["WARNING"] = f"broker minimum {max(mins)} units > config risk.min_units {cfg.risk.min_units}: fix the config"
+    info["PROBLEMS"] = check_problems(cfg, info, acct.nav)
+    info["VERDICT"] = "OK - pret pour `run`" if not info["PROBLEMS"] else "A CORRIGER avant `run`"
     print(json.dumps(info, indent=1, default=str))
+
+
+def check_problems(cfg, info: dict, equity_usd: float, now: pd.Timestamp | None = None) -> list[str]:
+    """Plain-language list of what would stop the agent from working correctly."""
+    now = now or pd.Timestamp.now(tz="UTC")
+    out = []
+    syms = info.get("symbols", {})
+    for s, v in syms.items():
+        if isinstance(v, dict) and "error" in v:
+            out.append(f"{s}: {v['error']}")
+    mins = [v.get("min_units") for v in syms.values() if isinstance(v, dict) and v.get("min_units")]
+    if mins and max(mins) > cfg.risk.min_units:
+        out.append(f"minimum courtier {max(mins)} unites > risk.min_units {cfg.risk.min_units} dans la config")
+    if cfg.initial_capital > 0 and abs(equity_usd / cfg.initial_capital - 1) > 0.10:
+        out.append(f"capital du compte {equity_usd:,.0f} USD != initial_capital {cfg.initial_capital:,.0f} de la config: "
+                   f"mettez initial_capital = {equity_usd:.0f} (sinon plancher de securite et drawdown faux)")
+    if "d1_bars_available" in info:
+        need = cfg.build_strategy().warmup() + 60
+        if info["d1_bars_available"] < need:
+            out.append(f"historique insuffisant: {info['d1_bars_available']} bougies D1 < {need} - ouvrez un graphique "
+                       f"H1 de {cfg.symbols[0]} dans MT5, faites defiler vers la gauche, relancez `check`")
+        last = info.get("last_complete_D1_bar_utc")
+        try:
+            if last and now - pd.Timestamp(last) > pd.Timedelta(days=5):
+                out.append(f"derniere bougie D1 trop ancienne ({last}): terminal deconnecte ou historique pas a jour")
+        except ValueError:
+            pass
+    term = info.get("terminal") or {}
+    if term.get("connected") is False:
+        out.append("terminal MT5 non connecte au serveur du courtier")
+    return out
 
 
 def cmd_gate(a):

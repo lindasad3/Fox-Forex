@@ -97,22 +97,41 @@ avec 50 $ réels, l'agent refuserait tous les trades. On l'utilise donc d'abord 
 (100 000 $ virtuels) pour accumuler la preuve statistique, mesurée en multiples du risque, donc
 valable quelle que soit la taille du compte.
 
-1. Dans MT5, ouvrez un **compte démo** (solde 100 000, devise USD de préférence), connectez-vous et
-   activez le bouton **Algo Trading** (vert).
-2. Installez Python 3.12 64 bits depuis python.org.
+1. Dans MT5, ouvrez un **compte démo** (solde 100 000, devise USD de préférence), connectez-vous en
+   cochant **Enregistrer le mot de passe**, et activez le bouton **Algo Trading** (vert).
+2. Installez Python 3.12 64 bits depuis python.org (cochez « Add python.exe to PATH »).
 3. Téléchargez ce dépôt (bouton vert **Code → Download ZIP**), décompressez-le (ex. `C:\FoxForex`),
    ouvrez PowerShell dans ce dossier, puis :
    ```
-   py -3 -m pip install -r requirements-windows.txt
-   py -3 -m foxforex.cli --config config\mt5_demo.toml check
+   powershell -ExecutionPolicy Bypass -File deploy\windows\install.ps1
    ```
-   `check` ne passe aucun ordre : il affiche le compte (doit dire `DEMO`), le décalage horaire du
-   serveur, les symboles trouvés, la taille minimale et la dernière bougie journalière.
+   Le script installe les paquets puis lance `check`, qui ne passe aucun ordre. `check` affiche le
+   compte (doit dire `DEMO`), le décalage horaire du serveur, les symboles trouvés, la taille
+   minimale, l'historique disponible, et termine par `VERDICT` et la liste `PROBLEMS` en clair.
+   Si votre solde démo n'est pas 100 000, mettez la bonne valeur dans `initial_capital`
+   (`config\mt5_demo.toml`) : `check` le signale.
 4. Premier passage manuel : `py -3 -m foxforex.cli --config config\mt5_demo.toml run`
 5. Planification horaire : `powershell -ExecutionPolicy Bypass -File deploy\windows\register_task.ps1`
-6. Laissez le PC allumé avec MT5 ouvert, au minimum de 20 h à minuit UTC, du dimanche au jeudi.
+6. Laissez la machine allumée avec MT5 ouvert, au minimum de 20 h à minuit UTC, du dimanche au jeudi.
    Entre deux passages, les stops sont sur le serveur du courtier ; un passage manqué fait seulement
    rater un trade.
+
+#### Sur un VPS Windows
+
+La tâche planifiée tourne dans votre session Windows : elle doit rester ouverte.
+- Quittez le Bureau à distance en **fermant la fenêtre (croix)**, jamais par « Se déconnecter » :
+  la croix laisse la session ouverte, « Se déconnecter » la ferme et arrête MT5.
+- Après un redémarrage du VPS (mises à jour Windows), aucune session n'est ouverte. Activez
+  l'ouverture de session automatique avec l'outil Microsoft **Sysinternals Autologon** (vous saisissez
+  le mot de passe Windows dans l'outil, sur le VPS ; il le stocke chiffré). Au passage suivant,
+  l'agent relance lui-même le terminal MT5, qui se reconnecte grâce au mot de passe enregistré.
+- 2 Go de RAM suffisent. Le fuseau horaire du VPS n'a pas d'importance : l'agent calcule en UTC.
+- Mise à jour du code : téléchargez le nouveau ZIP et décompressez-le **par-dessus** le dossier.
+  Le dossier `state\` (positions suivies, journal, compteur de la barrière) n'est pas dans le ZIP : il
+  est conservé. Ne le supprimez jamais, sinon le compteur de trades repart de zéro.
+
+Un VPS **Linux** ne fait pas tourner MT5 nativement : il faut Wine, plus fragile. Préférez un VPS
+Windows.
 
 Suivi : `state\task.log`, `state\mt5_journal.jsonl`, et
 `py -3 -m foxforex.cli --config config\mt5_demo.toml gate`. Sécurité : si le terminal est connecté

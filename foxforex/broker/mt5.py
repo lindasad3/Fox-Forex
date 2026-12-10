@@ -34,6 +34,7 @@ log = logging.getLogger("foxforex.mt5")
 DEMO, CONTEST, REAL = 0, 1, 2
 RETRY_CODES = {10004, 10020, 10021}  # requote, price changed, off quotes
 OK_CODES = {10009, 10010}            # done, done partial
+INVALID_FILL = 10030                 # filling mode not supported for this symbol
 
 
 def _ny_close_offset(now_utc: datetime) -> int:
@@ -50,7 +51,7 @@ class MT5Broker(Broker):
     def __init__(self, mt5=None, *, require: str = "demo", magic: int = 20261210, deviation_points: int = 20,
                  symbol_map: dict | None = None, server_utc_offset: int | None = None,
                  login: int | None = None, password: str | None = None, server: str | None = None,
-                 path: str | None = None, clock=time.time):
+                 path: str | None = None, clock=time.time, sleep=time.sleep, connect_timeout_s: float = 90.0):
         if mt5 is None:
             try:
                 import MetaTrader5 as mt5  # noqa: N813
@@ -62,24 +63,35 @@ class MT5Broker(Broker):
         self.symbol_map = dict(symbol_map or {})
         self.fixed_offset = server_utc_offset
         self.clock = clock
+        self._fill_override: dict[str, int] = {}
         kw = {}
         if path:
             kw["path"] = path
         if login:
             kw.update(login=int(login), password=password or "", server=server or "")
         if not mt5.initialize(**kw):
-            raise SystemExit(f"MT5 initialize() a échoué: {mt5.last_error()} - le terminal MT5 est-il ouvert et connecté ?")
-        acc = mt5.account_info()
-        if acc is None:
-            raise SystemExit(f"MT5: aucun compte connecté ({mt5.last_error()})")
+            raise SystemExit(f"MT5 initialize() a échoué: {mt5.last_error()} - le terminal MT5 est-il installé et ouvert ?")
+        # initialize() may have just started the terminal (e.g. after a VPS
+        # reboot): give it time to log in to the trade server.
+        waited = 0.0
+        while True:
+            acc, term = mt5.account_info(), mt5.terminal_info()
+            if acc is not None and (term is None or getattr(term, "connected", True)):
+                break
+            if waited >= connect_timeout_s:
+                raise SystemExit(f"MT5: terminal non connecté au serveur du courtier après {waited:.0f} s "
+                                 f"({mt5.last_error()}) - vérifiez l'identifiant démo et « Enregistrer le mot de passe »")
+            sleep(5.0)
+            waited += 5.0
         want = {"demo": DEMO, "real": REAL}[require]
         if acc.trade_mode != want:
             kind = {DEMO: "DEMO", CONTEST: "CONCOURS", REAL: "REEL"}.get(acc.trade_mode, str(acc.trade_mode))
             raise SystemExit(f"Sécurité: le terminal est connecté à un compte {kind} (login {acc.login}) "
                              f"alors que ce mode exige un compte {'DEMO' if want == DEMO else 'REEL'}. Rien n'a été fait.")
-        term = mt5.terminal_info()
         if term is not None and not term.trade_allowed:
             raise SystemExit("MT5: le bouton « Trading Algo » est désactivé dans le terminal - activez-le.")
+        if not getattr(acc, "trade_expert", True):
+            raise SystemExit("MT5: le courtier interdit le trading algorithmique sur ce compte (trade_expert = False).")
         self.login = acc.login
         self._resolved: dict[str, str] = {}
         self._offset: int | None = None
@@ -172,6 +184,8 @@ class MT5Broker(Broker):
         raise OrderRejected(f"impossible de convertir la devise du compte {ccy} en USD")
 
     def _filling(self, info) -> int:
+        if info.name in self._fill_override:
+            return self._fill_override[info.name]
         fm = getattr(info, "filling_mode", 0)
         if fm & 1:
             return self.mt5.ORDER_FILLING_FOK
@@ -189,25 +203,37 @@ class MT5Broker(Broker):
         return lots
 
     def _send(self, req: dict):
-        for attempt in range(3):
+        fills = [f for f in (self.mt5.ORDER_FILLING_FOK, self.mt5.ORDER_FILLING_IOC, self.mt5.ORDER_FILLING_RETURN)
+                 if f != req.get("type_filling")]
+        requotes = 0
+        while True:
             res = self.mt5.order_send(req)
             if res is None:
                 raise OrderRejected(f"order_send: {self.mt5.last_error()}")
             if res.retcode in OK_CODES:
+                if "type_filling" in req:  # remember what this broker accepts
+                    self._fill_override[req["symbol"]] = req["type_filling"]
                 return res
-            if res.retcode in RETRY_CODES and attempt < 2:
+            if res.retcode == INVALID_FILL and "type_filling" in req and fills:
+                log.info("%s: filling mode %s refused, trying %s", req["symbol"], req["type_filling"], fills[0])
+                req["type_filling"] = fills.pop(0)
+                continue
+            if res.retcode in RETRY_CODES and requotes < 2 and "price" in req:
+                requotes += 1
                 tick = self.mt5.symbol_info_tick(req["symbol"])
                 req["price"] = tick.ask if req["type"] == self.mt5.ORDER_TYPE_BUY else tick.bid
                 continue
             raise OrderRejected(f"retcode {res.retcode}: {getattr(res, 'comment', '')}")
-        raise OrderRejected("order_send: trop de requotes")
 
     def diagnostics(self, symbols: list[str]) -> dict:
         """Everything worth checking before the first run (places no order)."""
         a = self.mt5.account_info()
+        t = self.mt5.terminal_info()
         out = {"login": a.login, "server": getattr(a, "server", ""), "currency": a.currency,
                "trade_mode": {DEMO: "DEMO", CONTEST: "CONTEST", REAL: "REAL"}.get(a.trade_mode, a.trade_mode),
                "balance": a.balance, "equity": a.equity, "leverage": getattr(a, "leverage", None),
+               "terminal": {"company": getattr(t, "company", None), "path": getattr(t, "path", None),
+                            "connected": getattr(t, "connected", None), "algo_trading": getattr(t, "trade_allowed", None)},
                "server_utc_offset_hours": self.server_offset_hours(), "symbols": {}}
         for s in symbols:
             try:
@@ -222,9 +248,11 @@ class MT5Broker(Broker):
             except Exception as exc:  # report, never raise, in diagnostics
                 out["symbols"][s] = {"error": str(exc)}
         try:
-            last = self.candles(symbols[0], "D1", 5)
-            out["last_complete_D1_bar_utc"] = str(last.index[-1]) if len(last) else None
+            d1 = self.candles(symbols[0], "D1", 400)
+            out["d1_bars_available"] = len(d1)
+            out["last_complete_D1_bar_utc"] = str(d1.index[-1]) if len(d1) else None
         except Exception as exc:
+            out["d1_bars_available"] = 0
             out["last_complete_D1_bar_utc"] = f"error: {exc}"
         return out
 
@@ -314,17 +342,19 @@ class MT5Broker(Broker):
         }
         res = self._send(req)
         # position ticket: in hedging mode it equals the opening order ticket
-        ticket = None
+        pos = None
         for p in self.mt5.positions_get(symbol=name) or ():
             if p.magic == self.magic and (p.ticket == res.order or getattr(p, "identifier", None) == res.order):
-                ticket = p.ticket
-        if ticket is None:
+                pos = p
+        if pos is None:
             mine = [p for p in (self.mt5.positions_get(symbol=name) or ()) if p.magic == self.magic]
             if not mine:
                 raise OrderRejected("ordre exécuté mais position introuvable - vérifiez le terminal")
-            ticket = max(mine, key=lambda p: p.time).ticket
-        filled_units = int(round(res.volume * info.trade_contract_size))
-        return Fill(trade_id=str(ticket), price=float(res.price), units=filled_units if buy else -filled_units)
+            pos = max(mine, key=lambda p: p.time)
+        # some servers return price/volume 0 for market execution: use the position
+        fill_price = float(res.price) or float(pos.price_open)
+        filled_units = int(round((res.volume or lots) * info.trade_contract_size))
+        return Fill(trade_id=str(pos.ticket), price=fill_price, units=filled_units if buy else -filled_units)
 
     def set_stop(self, trade_id: str, stop_price: float, symbol: str | None = None) -> None:
         pos = self.mt5.positions_get(ticket=int(trade_id))

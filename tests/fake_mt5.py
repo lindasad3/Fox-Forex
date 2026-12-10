@@ -15,8 +15,9 @@ TRADE_ACTION_DEAL, TRADE_ACTION_SLTP = 1, 6
 ORDER_TIME_GTC = 0
 ORDER_FILLING_FOK, ORDER_FILLING_IOC, ORDER_FILLING_RETURN = 0, 1, 2
 
-Account = namedtuple("Account", "login server currency trade_mode balance equity margin margin_free leverage")
-Terminal = namedtuple("Terminal", "trade_allowed")
+Account = namedtuple("Account", "login server currency trade_mode balance equity margin margin_free leverage "
+                                 "trade_expert")
+Terminal = namedtuple("Terminal", "trade_allowed connected company path")
 SymbolInfo = namedtuple("SymbolInfo", "name visible trade_mode digits point trade_contract_size volume_min "
                                       "volume_max volume_step trade_stops_level filling_mode")
 Tick = namedtuple("Tick", "time bid ask")
@@ -30,12 +31,16 @@ RATE_DTYPE = [("time", "<i8"), ("open", "<f8"), ("high", "<f8"), ("low", "<f8"),
 
 class FakeMT5:
     def __init__(self, now_utc: float, offset_hours=2, trade_mode=0, currency="EUR", equity=100_000.0,
-                 trade_allowed=True, seed=3):
+                 trade_allowed=True, seed=3, connect_after=0, trade_expert=True, accepted_fills=(0, 1, 2),
+                 zero_price_fills=False):
         self.__dict__.update({k: v for k, v in globals().items() if k.isupper()})
         self.now = now_utc
         self.offset = offset_hours
-        self.acc = Account(5012345, "Broker-Demo", currency, trade_mode, equity, equity, 0.0, equity, 30)
-        self.term = Terminal(trade_allowed)
+        self.acc = Account(5012345, "Broker-Demo", currency, trade_mode, equity, equity, 0.0, equity, 30, trade_expert)
+        self.term = Terminal(trade_allowed, True, "Broker Ltd", r"C:\Program Files\MetaTrader 5")
+        self.connect_after = connect_after      # account_info() is None for this many calls (terminal starting)
+        self.accepted_fills = accepted_fills    # filling modes the server accepts
+        self.zero_price_fills = zero_price_fills
         self.prices = {"EURUSD.pro": 1.10, "GBPUSD.pro": 1.27, "USDJPY.pro": 150.0, "EURGBP.pro": 0.866}
         self.positions: dict[int, Position] = {}
         self.deals: list[Deal] = []
@@ -54,6 +59,9 @@ class FakeMT5:
         return (1, "Success")
 
     def account_info(self):
+        if self.connect_after > 0:
+            self.connect_after -= 1
+            return None
         return self.acc
 
     def terminal_info(self):
@@ -110,6 +118,8 @@ class FakeMT5:
         if self.requotes:
             self.requotes -= 1
             return Result(10004, 0, 0, 0.0, 0.0, "Requote")
+        if req["action"] == TRADE_ACTION_DEAL and req.get("type_filling") not in self.accepted_fills:
+            return Result(10030, 0, 0, 0.0, 0.0, "Unsupported filling mode")
         if req["action"] == TRADE_ACTION_SLTP:
             p = self.positions[req["position"]]
             self.positions[p.ticket] = p._replace(sl=req["sl"])
@@ -126,6 +136,8 @@ class FakeMT5:
                                      POSITION_TYPE_BUY if req["type"] == ORDER_TYPE_BUY else POSITION_TYPE_SELL,
                                      req["magic"], req["volume"], price, req["sl"], 0.0, 0.0, req["symbol"], req["comment"])
         self.deals.append(Deal(t, 0, price, req["volume"]))
+        if self.zero_price_fills:
+            return Result(10009, t, t, 0.0, 0.0, "done")
         return Result(10009, t, t, price, req["volume"], "done")
 
     def positions_get(self, symbol=None, ticket=None):

@@ -5,7 +5,7 @@
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $bat = Join-Path $repo "deploy\windows\run_agent.bat"
 $start = (Get-Date).Date.AddHours((Get-Date).Hour + 1).AddMinutes(5)
-$action = New-ScheduledTaskAction -Execute $bat -WorkingDirectory $repo
+$action = New-ScheduledTaskAction -Execute "`"$bat`"" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
 Register-ScheduledTask -TaskName "FoxForexAgent" -Action $action -Trigger $trigger -Settings $settings `
