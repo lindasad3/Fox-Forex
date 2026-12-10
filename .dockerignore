@@ -1,0 +1,7 @@
+.git
+data
+raw_data
+state
+reports
+__pycache__
+.pytest_cache

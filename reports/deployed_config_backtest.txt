@@ -1,0 +1,31 @@
+{
+ "label": "MeanReversion[D1](n=20,z_entry=2.0,z_exit=0.0,adx_n=14,adx_max=25.0,atr_n=14,stop_atr=1.5,max_hold=5)",
+ "start": "2009-01-01",
+ "end": "2026-08-11",
+ "years": 17.61,
+ "final_equity": 61.78,
+ "total_return": 0.2356,
+ "cagr": 0.0121,
+ "vol": 0.0556,
+ "sharpe": 0.244,
+ "sortino": 0.263,
+ "max_dd": 0.1631,
+ "calmar": 0.074,
+ "t_stat": 1.02,
+ "trades": 681,
+ "trades_per_year": 38.7,
+ "win_rate": 0.496,
+ "profit_factor": 1.083,
+ "avg_R": 0.039,
+ "R_t_stat": 1.16,
+ "avg_bars": 3.9,
+ "costs_usd": 9.94,
+ "financing_usd": 10.52,
+ "gross_pnl_usd": 32.23,
+ "halted": false,
+ "refused": {
+  "currency concentration": 20
+ }
+}
+yearly: {2009: 0.0275, 2010: -0.0424, 2011: 0.2102, 2012: -0.027, 2013: -0.0764, 2014: 0.0516, 2015: 0.0437, 2016: 0.0485, 2017: -0.0208, 2018: 0.0211, 2019: 0.0631, 2020: 0.0036, 2021: 0.0146, 2022: -0.0156, 2023: 0.0521, 2024: -0.0318, 2025: -0.0423, 2026: -0.0346}
+monte-carlo: {"n_trades_per_path": 681, "median_final": 63.93, "p05_final": 44.22, "p95_final": 93.4, "prob_loss": 0.145, "median_max_dd": 0.167, "p95_max_dd": 0.299, "prob_dd_over_25pct": 0.126, "prob_ruin_50pct": 0.0}

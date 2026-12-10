@@ -1,0 +1,102 @@
+# Fox-Forex — agent de trading Forex autonome, d'abord conçu pour survivre
+
+Agent Python complet : données, recherche, backtest réaliste, gestion du risque, exécution OANDA,
+déploiement gratuit. Conçu pour un capital de **50 $**, avec une règle au-dessus de toutes les
+autres : **ne pas faire exploser le capital**.
+
+## Le verdict d'abord
+
+J'ai testé, sur 18 ans de données H1 et 27 ans de données journalières, avec un modèle de coûts
+retail réaliste et un protocole anti-sur-optimisation (développement, puis walk-forward, puis
+holdout unique, puis paires jamais vues) :
+
+* 458 configurations de règles (tendance, momentum, retour à la moyenne, cassures, en H1/H4/D1) ;
+* le portage (carry), seul et filtré par la tendance ;
+* la saisonnalité intrajournalière ;
+* deux modèles de machine learning en walk-forward.
+
+**Aucune stratégie n'a d'avantage statistiquement démontrable après coûts.** Tout l'intraday perd.
+Le meilleur candidat journalier ne passe pas le Sharpe dégonflé (0,42 contre 0,95 requis) et perd
+sur 2020-2026. Le ML obtient une AUC de 0,497, autrement dit pile ou face. Détails et chiffres :
+[`docs/RESEARCH.md`](docs/RESEARCH.md).
+
+Je ne fabrique pas de résultat. L'agent est donc livré **opérationnel mais verrouillé** : il trade
+en compte démo et **refuse l'argent réel** tant que ses propres résultats futurs n'ont pas franchi
+une barrière statistique (60 trades minimum, espérance > 0 avec p ≤ 0,10, drawdown ≤ 15 %).
+Sur 50 $, un trade perdant coûte environ 0,50 $, et le risque total ouvert est plafonné à 2 $ (hors gaps de marché).
+
+## Ce que 50 $ impose (et comment le système y répond)
+
+| Contrainte | Conséquence | Réponse |
+|---|---|---|
+| Lot minimum MetaTrader = 0,01 lot = 1 000 unités | un stop de 50 pips = 5 $ = **10 % du capital** | courtier OANDA (taille à l'unité près) ; le gestionnaire de risque **refuse** tout trade qu'il ne peut pas dimensionner, sans jamais arrondir à la hausse |
+| Or : minimum 1 once ≈ 4 400 $ de nominal | 1 % de risque = 0,006 once, donc impossible | or exclu |
+| VPS ≈ 5 $/mois | 120 % du capital par an | exécution planifiée sur **GitHub Actions (gratuit)** ; les stops sont posés côté serveur du courtier |
+| Swap retail ≈ différentiel de taux − 2 %/an | détruit les stratégies toujours investies | modélisé dans toute la recherche |
+
+## Architecture
+
+```
+foxforex/
+  data.py         téléchargement, nettoyage, rééchantillonnage (D1 coupé à 20 h UTC, avant le rollover)
+  indicators.py   indicateurs causaux (testés : aucune information future)
+  strategies.py   6 familles ; le MÊME code sert au backtest et au live
+  risk.py         risque par trade, risque cumulé, concentration par devise, marge, levier,
+                  limite de perte journalière, frein en drawdown, coupe-circuit
+  backtest.py     backtester événementiel de portefeuille (spread horaire, glissement, gaps, swaps, conversion USD)
+  metrics.py      Sharpe, t-stat, Sharpe dégonflé, Monte-Carlo de ruine
+  rates.py        historique des taux directeurs (USD, EUR, GBP, JPY, CHF, AUD) pour les swaps
+  agent.py        agent autonome « une étape par barre », idempotent, journal JSONL
+  broker/oanda.py adaptateur REST v20 (stop-loss attaché à chaque ordre, retries)
+  broker/paper.py courtier simulé (replay historique / tests)
+  cli.py          fetch-data | backtest | run | loop | replay | gate | status
+research/         grille, robustesse BCE, walk-forward, holdout, ML, saisonnalité
+tests/            32 tests : causalité, sizing, comptabilité, stops en gap, coupe-circuit, API OANDA simulée
+```
+
+### Couches de sécurité de l'agent
+
+1. Chaque position porte un **stop-loss sur le serveur du courtier** dès l'exécution : si l'agent
+   meurt, le risque reste borné.
+2. Risque de 1 % par trade, 4 % au total, 2 % par devise, marge utilisée ≤ 50 %.
+3. Frein progressif dès −10 % depuis le pic, **coupe-circuit à −25 %** ; un plancher absolu
+   (capital initial −25 %) bloque l'agent même si son fichier d'état est perdu.
+4. Limite de perte journalière de 3 %.
+5. Fichier `state/KILL` : arrêt immédiat des nouvelles positions (`flatten_on_halt` pour tout solder).
+6. Garde-fou de spread : pas d'entrée si le spread dépasse 3× la normale ; l'agent réessaie.
+7. Mode `live` : exige `FOXFOREX_LIVE_CONFIRM=yes` **et** la barrière statistique ouverte.
+
+## Démarrage
+
+```bash
+pip install -r requirements-research.txt
+python -m foxforex.cli fetch-data            # ~60 Mo depuis Hugging Face, nettoyage inclus
+python -m pytest -q tests
+python -m foxforex.cli backtest              # stratégie configurée, 2009 -> 2026, + Monte-Carlo
+python -m foxforex.cli replay                # parité agent live / backtest
+./research/run_all.sh                        # reproduit tout docs/RESEARCH.md (~5 min)
+```
+
+## Déploiement (compte démo d'abord)
+
+1. Ouvrir un compte **démo** OANDA (vérifier que votre pays est accepté) et générer un jeton API.
+2. **Gratuit, sans serveur** : sur GitHub, *Settings → Secrets* : `OANDA_TOKEN`, `OANDA_ACCOUNT_ID` ;
+   *Variables* : `FOXFOREX_ENABLED=true`. Le workflow `agent.yml` s'exécute après chaque clôture
+   journalière ; l'état persiste via le cache Actions et le journal est téléchargeable en artefact.
+3. Ou sur une machine à vous : `docker compose up -d` (fichier `.env` avec les deux variables),
+   ou les unités systemd de `deploy/`.
+4. Suivre : `python -m foxforex.cli status` et `python -m foxforex.cli gate`.
+
+**Passage en réel** : seulement si `gate` répond `"open": true` après au moins 60 trades en démo.
+Ensuite, partez de `config/live.example.toml` (copiez-le en `config/live.toml`), utilisez des
+identifiants de compte réel, puis ajoutez le secret `FOXFOREX_LIVE_CONFIRM=yes` et la variable
+`FOXFOREX_CONFIG=config/live.toml`. L'option `allow_unproven_edge` existe ; l'activer revient à
+parier sans preuve.
+
+## Ce qu'il faut savoir avant de mettre de l'argent
+
+Même un système Forex *réellement* bon (Sharpe 0,5 à 10 % de volatilité) rapporte environ 5 % par an,
+soit **2,50 $ par an sur 50 $**. Aucune architecture ne change cette arithmétique : le capital
+grandit avec les apports, pas avec le levier. Ce projet vaut surtout comme laboratoire rigoureux
+(chaque idée nouvelle peut y être testée honnêtement en quelques minutes) et comme moteur
+d'exécution sûr, prêt le jour où une stratégie franchit la barrière.

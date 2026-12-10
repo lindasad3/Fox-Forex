@@ -1,0 +1,14 @@
+# systemd one-shot unit, triggered by foxforex.timer.
+# Install: sudo cp deploy/foxforex.* /etc/systemd/system/ && sudo systemctl enable --now foxforex.timer
+[Unit]
+Description=Fox-Forex agent step
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=foxforex
+WorkingDirectory=/opt/Fox-Forex
+EnvironmentFile=/opt/Fox-Forex/.env
+ExecStart=/usr/bin/python3 -m foxforex.cli --config config/agent.toml run
+TimeoutStartSec=300

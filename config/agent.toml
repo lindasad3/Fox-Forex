@@ -1,0 +1,39 @@
+# Fox-Forex agent configuration.
+# mode: "paper" (simulated, no broker), "practice" (OANDA demo account),
+#       "live" (real money: also needs FOXFOREX_LIVE_CONFIRM=yes and the edge gate).
+mode = "practice"
+symbols = ["EURUSD", "GBPUSD", "USDJPY", "EURGBP"]
+initial_capital = 50.0
+state_path = "state/practice_state.json"
+journal_path = "state/journal.jsonl"
+kill_file = "state/KILL"
+flatten_on_halt = false
+max_spread_mult = 3.0
+pending_ttl_hours = 6
+tag = "foxforex"
+
+# Live-mode edge gate: real money only after forward (practice) evidence.
+gate_state_path = "state/practice_state.json"
+gate_min_trades = 60
+gate_max_pvalue = 0.10
+gate_max_dd = 0.15
+allow_unproven_edge = false   # NEVER set to true unless you accept losing the capital
+
+[strategy]
+kind = "MeanReversion"
+# Least-bad candidate of the research (see docs/RESEARCH.md): NOT a proven edge.
+params = { timeframe = "D1", n = 20, z_entry = 2.0, adx_max = 25.0, stop_atr = 1.5, max_hold = 5 }
+
+[risk]
+risk_per_trade = 0.01          # 1 % of equity lost if the stop is hit (0.50 USD on 50 USD)
+max_positions = 4
+max_total_risk = 0.04
+max_currency_risk = 0.02
+max_leverage = 10.0
+margin_utilization_max = 0.5
+dd_reduce_start = 0.10
+dd_reduce_floor = 0.35
+dd_halt = 0.25                 # kill switch: no new trade below -25 % from peak
+daily_loss_limit = 0.03
+min_units = 1                  # OANDA: 1 unit. MetaTrader 0.01 lot = 1000 -> unusable at 50 USD
+unit_step = 1

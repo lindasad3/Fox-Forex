@@ -1,0 +1,54 @@
+# Free deployment: GitHub runs the agent on a schedule. No server needed
+# (a 5 USD/month VPS would cost 10 % of the capital EVERY MONTH).
+#
+# The D1 strategy only acts after the 20:00 UTC daily close (Sun-Thu) and,
+# if the spread is too wide, retries in the following hours. Protective
+# stops live on OANDA's servers between runs.
+#
+# Setup (repository Settings):
+#   Secrets  : OANDA_TOKEN, OANDA_ACCOUNT_ID   (a PRACTICE account first!)
+#   Variables: FOXFOREX_ENABLED = true
+name: agent
+on:
+  schedule:
+    - cron: "5 20-23 * * 0-4"     # 20:05-23:05 UTC, Sunday..Thursday
+  workflow_dispatch:
+concurrency:
+  group: foxforex-agent
+  cancel-in-progress: false
+jobs:
+  step:
+    if: ${{ vars.FOXFOREX_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - name: Restore agent state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: foxforex-state-${{ github.run_id }}
+          restore-keys: foxforex-state-
+      - name: Agent step
+        env:
+          OANDA_TOKEN: ${{ secrets.OANDA_TOKEN }}
+          OANDA_ACCOUNT_ID: ${{ secrets.OANDA_ACCOUNT_ID }}
+          FOXFOREX_LIVE_CONFIRM: ${{ secrets.FOXFOREX_LIVE_CONFIRM }}
+        run: python -m foxforex.cli --config ${{ vars.FOXFOREX_CONFIG || 'config/agent.toml' }} run
+      - name: Save agent state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: foxforex-state-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journal-${{ github.run_id }}
+          path: state/journal.jsonl
+          retention-days: 30
+          if-no-files-found: ignore

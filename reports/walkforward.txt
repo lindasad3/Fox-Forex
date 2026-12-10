@@ -1,0 +1,12 @@
+D1 trials: 205; best in-sample: MeanReversion[D1](n=20,z_entry=2.0,z_exit=0.0,adx_n=14,adx_max=25.0,atr_n=14,stop_atr=1.5,max_hold=5) (ann. Sharpe 0.44)
+  Deflated Sharpe (D1 trials only): 0.416
+   year                                                                    pick  train_sh  test_sh  test_ret  top10_test_ret
+0  2013  MeanReversion[D1](n=20,z_entry=2.5,z_exit=0.0,adx_n=14,adx_max=25.0,at      0.88    -0.76   -0.0180         -0.0523
+1  2014  MeanReversion[D1](n=20,z_entry=2.5,z_exit=0.0,adx_n=14,adx_max=25.0,at      0.63     1.07    0.0296          0.0535
+2  2015  MeanReversion[D1](n=20,z_entry=2.5,z_exit=0.0,adx_n=14,adx_max=25.0,at      1.08     0.22    0.0117          0.0089
+3  2016      EmaTrend[D1](fast=50,slow=200,atr_n=20,stop_atr=2.0,trail_atr=6.0)      0.95    -0.66   -0.0336         -0.0236
+4  2017      EmaTrend[D1](fast=50,slow=200,atr_n=20,stop_atr=2.0,trail_atr=6.0)      0.84    -0.48   -0.0252         -0.0299
+5  2018        TSMomentum[D1](lookback=120,atr_n=20,stop_atr=5.0,trail_atr=0.0)      0.76    -0.69   -0.0346         -0.0270
+6  2019  MeanReversion[D1](n=20,z_entry=2.0,z_exit=0.0,adx_n=14,adx_max=100.0,a      0.43     0.93    0.0747          0.0372
+Stitched OOS: mean yearly return of single pick 0.0007, of top-10 basket -0.0047
+Years positive: pick 3/7, top10 3/7

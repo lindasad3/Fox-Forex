@@ -1,0 +1,8 @@
+services:
+  foxforex:
+    build: .
+    restart: unless-stopped
+    env_file: .env            # OANDA_TOKEN=..., OANDA_ACCOUNT_ID=...  (never commit this file)
+    volumes:
+      - ./state:/app/state
+    mem_limit: 300m
