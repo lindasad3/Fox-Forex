@@ -97,6 +97,27 @@ avec 50 $ réels, l'agent refuserait tous les trades. On l'utilise donc d'abord 
 (100 000 $ virtuels) pour accumuler la preuve statistique, mesurée en multiples du risque, donc
 valable quelle que soit la taille du compte.
 
+#### Sans rien installer : GitHub fait tourner MT5 (recommandé)
+
+Le workflow `agent-mt5` démarre chaque soir une machine Windows gratuite chez GitHub, y installe
+MT5, se connecte au compte démo, fait un passage de l'agent puis s'arrête. Les stops restent sur le
+serveur du courtier entre deux passages. La mémoire de l'agent est gardée sur la branche
+`agent-state`.
+
+1. Dans **Settings → Secrets and variables → Actions → New repository secret**, créez
+   `MT5_LOGIN` (numéro du compte **démo**), `MT5_PASSWORD` (son mot de passe) et `MT5_SERVER`
+   (nom du serveur, tel qu'affiché dans MT5 à la connexion).
+2. Onglet **Actions → agent-mt5 → Run workflow → check** : vérification sans aucun ordre.
+3. Si le verdict est OK, créez la variable `FOXFOREX_MT5_ENABLED = true` (onglet *Variables*) :
+   l'agent tourne alors seul de 20 h à 23 h UTC, du dimanche au jeudi.
+
+Pour l'arrêter : supprimez la variable `FOXFOREX_MT5_ENABLED`. Si le courtier n'est pas trouvé par
+l'installateur générique de MetaQuotes, mettez le lien de l'installateur MT5 du courtier dans la
+variable `MT5_SETUP_URL`. Le dépôt étant public, les journaux d'exécution sont visibles (pas les
+secrets, masqués par GitHub).
+
+#### Sur votre propre PC ou VPS Windows
+
 1. Dans MT5, ouvrez un **compte démo** (solde 100 000, devise USD de préférence), connectez-vous en
    cochant **Enregistrer le mot de passe**, et activez le bouton **Algo Trading** (vert).
 2. Installez Python 3.12 64 bits depuis python.org (cochez « Add python.exe to PATH »).
@@ -116,7 +137,7 @@ valable quelle que soit la taille du compte.
    Entre deux passages, les stops sont sur le serveur du courtier ; un passage manqué fait seulement
    rater un trade.
 
-#### Sur un VPS Windows
+#### Particularités d'un VPS Windows
 
 La tâche planifiée tourne dans votre session Windows : elle doit rester ouverte.
 - Quittez le Bureau à distance en **fermant la fenêtre (croix)**, jamais par « Se déconnecter » :
