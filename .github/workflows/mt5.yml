@@ -48,9 +48,11 @@ jobs:
         run: ./deploy/ci/install_mt5.ps1
       - name: Close MT5 start-up dialogs (background)
         run: |
-          Start-Process pwsh -WindowStyle Hidden -WorkingDirectory $PWD `
+          Start-Process python -WindowStyle Hidden -WorkingDirectory $PWD `
             -RedirectStandardOutput "$env:RUNNER_TEMP\dialogs.log" -RedirectStandardError "$env:RUNNER_TEMP\dialogs.err" `
-            -ArgumentList "-NoProfile", "-File", "$PWD\deploy\ci\mt5_dialogs.ps1", "-Minutes", "22"
+            -ArgumentList "-u", "$PWD\deploy\ci\mt5_dialogs.py", "22"
+          Start-Sleep -Seconds 3
+          Get-Content "$env:RUNNER_TEMP\dialogs.log", "$env:RUNNER_TEMP\dialogs.err" -ErrorAction SilentlyContinue
       - name: Probe (no account, no order)
         if: env.CMD == 'probe'
         run: python deploy/ci/mt5_probe.py
