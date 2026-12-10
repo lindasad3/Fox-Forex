@@ -6,7 +6,8 @@
 # Setup (repository Settings > Secrets and variables > Actions):
 #   Secrets  : MT5_LOGIN, MT5_PASSWORD, MT5_SERVER   (DEMO account)
 #   Variables: FOXFOREX_MT5_ENABLED = true            (turns the schedule on)
-#   Optional : variable MT5_SETUP_URL = your broker's MT5 installer link
+#   Optional : variable MT5_SETUP_URL = another broker's MT5 installer link
+#              (default: OANDA TMS's; MetaQuotes' generic one as fallback)
 #
 # The agent's memory (positions followed, journal, forward-test record) is
 # kept on the branch `agent-state`, one commit per run.
@@ -38,7 +39,9 @@ jobs:
       CMD: ${{ inputs.command || 'run' }}
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
-      MT5_SETUP_URL: ${{ inputs.setup_url || vars.MT5_SETUP_URL }}
+      # OANDA TMS's own installer (knows its demo/real servers); MetaQuotes' generic one as fallback
+      MT5_SETUP_URL: ${{ inputs.setup_url || vars.MT5_SETUP_URL || 'https://download.mql5.com/cdn/web/oanda.tms.brokers/mt5/oandatms5setup.exe' }}
+      MT5_START_SYMBOLS: ${{ vars.MT5_START_SYMBOLS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

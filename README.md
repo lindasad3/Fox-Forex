@@ -116,9 +116,9 @@ terminal échoue (`IPC timeout`, -10005) sur les versions récentes de MT5. Un p
 3. Si le verdict est OK, créez la variable `FOXFOREX_MT5_ENABLED = true` (onglet *Variables*) :
    l'agent tourne alors seul de 20 h à 23 h UTC, du dimanche au jeudi.
 
-Pour l'arrêter : supprimez la variable `FOXFOREX_MT5_ENABLED`. Si le courtier n'est pas trouvé par
-l'installateur générique de MetaQuotes, mettez le lien de l'installateur MT5 du courtier dans la
-variable `MT5_SETUP_URL`. Le dépôt étant public, les journaux d'exécution sont visibles (pas les
+Pour l'arrêter : supprimez la variable `FOXFOREX_MT5_ENABLED`. Le terminal installé est celui
+d'OANDA TMS (il connaît ses serveurs démo et réel) ; pour un autre courtier, mettez le lien de son
+installateur MT5 dans la variable `MT5_SETUP_URL`. Le dépôt étant public, les journaux d'exécution sont visibles (pas les
 secrets, masqués par GitHub).
 
 #### Sur votre propre PC ou VPS Windows
