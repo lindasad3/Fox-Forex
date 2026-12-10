@@ -71,3 +71,8 @@ class Broker(ABC):
 
     @abstractmethod
     def close_trade(self, trade_id: str) -> float: ...
+
+    def exit_price(self, trade_id: str) -> float | None:
+        """Actual closing price of a trade closed on the server (e.g. by its
+        stop). None if the broker cannot tell; the agent then uses the stop."""
+        return None

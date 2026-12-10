@@ -146,6 +146,14 @@ class OandaBroker(Broker):
             ))
         return out
 
+    def exit_price(self, trade_id: str) -> float | None:
+        try:
+            t = self._req("GET", f"/v3/accounts/{self.account_id}/trades/{trade_id}")["trade"]
+        except Exception:  # informational only
+            return None
+        px = t.get("averageClosePrice")
+        return float(px) if px else None
+
     # ------------------------------------------------------------- writes
     def market_order(self, symbol: str, units: int, stop_price: float, tag: str, comment: str) -> Fill:
         if units == 0:

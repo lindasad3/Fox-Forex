@@ -1,0 +1,45 @@
+# Fox-Forex - MetaTrader 5 DEMO account (forward test, no real money).
+# Runs on Windows with the MT5 terminal open, logged in to the DEMO account,
+# "Algo Trading" enabled. The adapter REFUSES to run if the terminal is
+# logged in to a real account.
+mode = "practice"
+broker = "mt5"
+symbols = ["EURUSD", "GBPUSD", "USDJPY", "EURGBP"]
+initial_capital = 100000.0          # = demo balance (account currency converted to USD)
+state_path = "state/mt5_demo_state.json"
+journal_path = "state/mt5_journal.jsonl"
+kill_file = "state/KILL"
+flatten_on_halt = false
+max_spread_mult = 3.0
+pending_ttl_hours = 6
+tag = "foxforex"
+
+gate_state_path = "state/mt5_demo_state.json"
+gate_min_trades = 60
+gate_max_pvalue = 0.10
+gate_max_dd = 0.15
+allow_unproven_edge = false
+
+[mt5]
+magic = 20261210                    # identifies Fox-Forex positions in the terminal
+deviation_points = 20               # max slippage accepted on market orders (points)
+# symbol_map = { EURUSD = "EURUSD.pro" }   # only if automatic resolution fails
+# server_utc_offset = 2                    # only if automatic detection is wrong
+
+[strategy]
+kind = "MeanReversion"
+params = { timeframe = "D1", n = 20, z_entry = 2.0, adx_max = 25.0, stop_atr = 1.5, max_hold = 5 }
+
+[risk]
+risk_per_trade = 0.01
+max_positions = 4
+max_total_risk = 0.04
+max_currency_risk = 0.02
+max_leverage = 10.0
+margin_utilization_max = 0.5
+dd_reduce_start = 0.10
+dd_reduce_floor = 0.35
+dd_halt = 0.25
+daily_loss_limit = 0.03
+min_units = 1000                    # MT5: 0.01 lot = 1 000 units
+unit_step = 1000

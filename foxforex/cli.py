@@ -26,6 +26,18 @@ from .risk import RiskConfig
 
 
 def _broker(cfg: agent_mod.AgentConfig):
+    if cfg.broker == "mt5" and cfg.mode in ("practice", "live"):
+        from .broker.mt5 import MT5Broker
+
+        o = dict(cfg.mt5)
+        login = os.environ.get("MT5_LOGIN") or o.pop("login", None)
+        return MT5Broker(
+            require="real" if cfg.mode == "live" else "demo",
+            magic=o.get("magic", 20261210), deviation_points=o.get("deviation_points", 20),
+            symbol_map=o.get("symbol_map"), server_utc_offset=o.get("server_utc_offset"),
+            login=int(login) if login else None, password=os.environ.get("MT5_PASSWORD"),
+            server=os.environ.get("MT5_SERVER") or o.get("server"), path=os.environ.get("MT5_PATH") or o.get("path"),
+        )
     if cfg.mode in ("practice", "live"):
         from .broker.oanda import OandaBroker
 
@@ -134,6 +146,20 @@ def cmd_replay(a):
             print("   mismatch", "replay" if k in k1 else "backtest", k)
 
 
+def cmd_check(a):
+    """Connection diagnostics: account, demo/real, server time, symbols, minimum sizes. No order."""
+    cfg = agent_mod.AgentConfig.load(a.config)
+    b = _broker(cfg)
+    info = b.diagnostics(cfg.symbols) if hasattr(b, "diagnostics") else {"account": vars(b.account())}
+    acct = b.account()
+    info["equity_usd"] = round(acct.nav, 2)
+    info["config_initial_capital"] = cfg.initial_capital
+    mins = [v.get("min_units") for v in info.get("symbols", {}).values() if isinstance(v, dict) and v.get("min_units")]
+    if mins and max(mins) > cfg.risk.min_units:
+        info["WARNING"] = f"broker minimum {max(mins)} units > config risk.min_units {cfg.risk.min_units}: fix the config"
+    print(json.dumps(info, indent=1, default=str))
+
+
 def cmd_gate(a):
     cfg = agent_mod.AgentConfig.load(a.config)
     p = Path(a.state or cfg.gate_state_path)
@@ -164,6 +190,7 @@ def main(argv=None):
     p.add_argument("--start", default="2024-01-01"); p.add_argument("--end", default="2026-08-01")
     p.add_argument("--workdir", default="state/replay"); p.set_defaults(fn=cmd_replay)
     p = sub.add_parser("gate"); p.add_argument("--state", default=None); p.set_defaults(fn=cmd_gate)
+    sub.add_parser("check").set_defaults(fn=cmd_check)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     a = ap.parse_args(argv)
     a.fn(a)

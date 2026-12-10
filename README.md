@@ -29,7 +29,7 @@ Sur 50 $, un trade perdant coûte environ 0,50 $, et le risque total ouvert est 
 
 | Contrainte | Conséquence | Réponse |
 |---|---|---|
-| Lot minimum MetaTrader = 0,01 lot = 1 000 unités | un stop de 50 pips = 5 $ = **10 % du capital** | courtier OANDA (taille à l'unité près) ; le gestionnaire de risque **refuse** tout trade qu'il ne peut pas dimensionner, sans jamais arrondir à la hausse |
+| Lot minimum MetaTrader = 0,01 lot = 1 000 unités | un trade de la stratégie risque ~11,50 $ = **23 % du capital** | API OANDA v20 (taille à l'unité près) si votre entité OANDA la propose ; sinon connecteur MT5 en **démo** ; le gestionnaire de risque **refuse** tout trade qu'il ne peut pas dimensionner, sans jamais arrondir à la hausse |
 | Or : minimum 1 once ≈ 4 400 $ de nominal | 1 % de risque = 0,006 once, donc impossible | or exclu |
 | VPS ≈ 5 $/mois | 120 % du capital par an | exécution planifiée sur **GitHub Actions (gratuit)** ; les stops sont posés côté serveur du courtier |
 | Swap retail ≈ différentiel de taux − 2 %/an | détruit les stratégies toujours investies | modélisé dans toute la recherche |
@@ -48,10 +48,11 @@ foxforex/
   rates.py        historique des taux directeurs (USD, EUR, GBP, JPY, CHF, AUD) pour les swaps
   agent.py        agent autonome « une étape par barre », idempotent, journal JSONL
   broker/oanda.py adaptateur REST v20 (stop-loss attaché à chaque ordre, retries)
+  broker/mt5.py   adaptateur MetaTrader 5 (Windows) : heure serveur -> UTC, lots, devise du compte, garde démo/réel
   broker/paper.py courtier simulé (replay historique / tests)
-  cli.py          fetch-data | backtest | run | loop | replay | gate | status
+  cli.py          fetch-data | backtest | run | loop | replay | check | gate | status
 research/         grille, robustesse BCE, walk-forward, holdout, ML, saisonnalité
-tests/            32 tests : causalité, sizing, comptabilité, stops en gap, coupe-circuit, API OANDA simulée
+tests/            42 tests : causalité, sizing, comptabilité, stops en gap, coupe-circuit, API OANDA simulée
 ```
 
 ### Couches de sécurité de l'agent
@@ -86,6 +87,36 @@ python -m foxforex.cli replay                # parité agent live / backtest
 3. Ou sur une machine à vous : `docker compose up -d` (fichier `.env` avec les deux variables),
    ou les unités systemd de `deploy/`.
 4. Suivre : `python -m foxforex.cli status` et `python -m foxforex.cli gate`.
+
+### Option MetaTrader 5 (Windows) — pour les comptes OANDA TMS et tout courtier MT5
+
+Les comptes MetaTrader (dont OANDA TMS Brokers) n'ont pas l'API REST v20 : l'agent passe alors par
+la bibliothèque Python officielle `MetaTrader5`, qui ne fonctionne que **sous Windows**, terminal MT5
+ouvert. Le minimum MT5 (0,01 lot = 1 000 unités) exige environ 1 200 $ pour respecter 1 % de risque :
+avec 50 $ réels, l'agent refuserait tous les trades. On l'utilise donc d'abord sur un **compte démo**
+(100 000 $ virtuels) pour accumuler la preuve statistique, mesurée en multiples du risque, donc
+valable quelle que soit la taille du compte.
+
+1. Dans MT5, ouvrez un **compte démo** (solde 100 000, devise USD de préférence), connectez-vous et
+   activez le bouton **Algo Trading** (vert).
+2. Installez Python 3.12 64 bits depuis python.org.
+3. Téléchargez ce dépôt (bouton vert **Code → Download ZIP**), décompressez-le (ex. `C:\FoxForex`),
+   ouvrez PowerShell dans ce dossier, puis :
+   ```
+   py -3 -m pip install -r requirements-windows.txt
+   py -3 -m foxforex.cli --config config\mt5_demo.toml check
+   ```
+   `check` ne passe aucun ordre : il affiche le compte (doit dire `DEMO`), le décalage horaire du
+   serveur, les symboles trouvés, la taille minimale et la dernière bougie journalière.
+4. Premier passage manuel : `py -3 -m foxforex.cli --config config\mt5_demo.toml run`
+5. Planification horaire : `powershell -ExecutionPolicy Bypass -File deploy\windows\register_task.ps1`
+6. Laissez le PC allumé avec MT5 ouvert, au minimum de 20 h à minuit UTC, du dimanche au jeudi.
+   Entre deux passages, les stops sont sur le serveur du courtier ; un passage manqué fait seulement
+   rater un trade.
+
+Suivi : `state\task.log`, `state\mt5_journal.jsonl`, et
+`py -3 -m foxforex.cli --config config\mt5_demo.toml gate`. Sécurité : si le terminal est connecté
+à un compte **réel**, l'agent refuse de démarrer en mode démo.
 
 **Passage en réel** : seulement si `gate` répond `"open": true` après au moins 60 trades en démo.
 Ensuite, partez de `config/live.example.toml` (copiez-le en `config/live.toml`), utilisez des

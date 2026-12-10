@@ -43,6 +43,8 @@ BAR = {"H1": pd.Timedelta("1h"), "H4": pd.Timedelta("4h"), "D1": pd.Timedelta("2
 @dataclass
 class AgentConfig:
     mode: str = "paper"                         # paper | practice | live
+    broker: str = "oanda"                       # oanda | mt5
+    mt5: dict = field(default_factory=dict)     # MT5 options (symbol_map, magic, server_utc_offset...)
     symbols: list = field(default_factory=lambda: ["EURUSD", "GBPUSD", "USDJPY", "EURGBP"])
     strategy: dict = field(default_factory=lambda: {"kind": "MeanReversion", "params": {
         "timeframe": "D1", "n": 20, "z_entry": 2.0, "adx_max": 25.0, "stop_atr": 1.5, "max_hold": 5}})
@@ -203,7 +205,11 @@ def run_once(broker: Broker, cfg: AgentConfig, now: pd.Timestamp | None = None) 
     for tid in list(st["trades"]):
         if tid not in ours:  # closed by its server-side stop (or manually)
             meta = st["trades"].pop(tid)
-            exit_px = meta.get("last_stop")
+            try:
+                exit_px = broker.exit_price(tid)
+            except Exception:  # informational only
+                exit_px = None
+            exit_px = exit_px if exit_px is not None else meta.get("last_stop")
             r = None
             if exit_px is not None and meta.get("risk_dist"):
                 r = meta["dir"] * (exit_px - meta["entry"]) / meta["risk_dist"]
