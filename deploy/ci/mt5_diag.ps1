@@ -17,4 +17,6 @@ foreach ($l in $logs) {
     Copy-Item $l.FullName (Join-Path $out ($l.Directory.Parent.Name + "_" + $l.Name))
 }
 $d = Join-Path $env:RUNNER_TEMP "dialogs.log"
-if (Test-Path $d) { "===== dialogs closed"; Get-Content $d; Copy-Item $d $out }
+if (Test-Path $d) { "===== dialog closer"; Get-Content $d; Copy-Item $d $out }
+$e = Join-Path $env:RUNNER_TEMP "dialogs.err"
+if ((Test-Path $e) -and (Get-Item $e).Length) { "===== dialog closer errors"; Get-Content $e; Copy-Item $e $out }
