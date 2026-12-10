@@ -17,7 +17,7 @@ SAT_NOON_JULY = datetime(2026, 7, 11, 12, 0, tzinfo=timezone.utc).timestamp()
 
 def make(now=WED_2005, **kw):
     fake = FakeMT5(now, **kw)
-    return fake, MT5Broker(fake, require="demo", clock=lambda: fake.now)
+    return fake, MT5Broker(fake, require="demo", clock=lambda: fake.now, sleep=lambda s: None)
 
 
 def test_refuses_real_account_in_practice_mode():

@@ -1,0 +1,105 @@
+# Fox-Forex on a MetaTrader 5 DEMO account, run entirely by GitHub:
+# nothing to install on your side. Each run starts a fresh Windows machine,
+# installs the MT5 terminal, logs in, runs one agent step, then stops.
+# Between runs, the protective stops stay on the broker's servers.
+#
+# Setup (repository Settings > Secrets and variables > Actions):
+#   Secrets  : MT5_LOGIN, MT5_PASSWORD, MT5_SERVER   (DEMO account)
+#   Variables: FOXFOREX_MT5_ENABLED = true            (turns the schedule on)
+#   Optional : variable MT5_SETUP_URL = your broker's MT5 installer link
+#
+# The agent's memory (positions followed, journal, forward-test record) is
+# kept on the branch `agent-state`, one commit per run.
+name: agent-mt5
+on:
+  schedule:
+    - cron: "5 20-23 * * 0-4"     # 20:05-23:05 UTC, Sunday..Thursday
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "probe (aucun compte) | check (aucun ordre) | run | status | gate"
+        default: check
+        type: choice
+        options: [probe, check, run, status, gate]
+concurrency:
+  group: foxforex-mt5
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  step:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.FOXFOREX_MT5_ENABLED == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CMD: ${{ inputs.command || 'run' }}
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      MT5_SETUP_URL: ${{ vars.MT5_SETUP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-windows.txt
+      - run: python -m pip install -r requirements-windows.txt
+      - name: Install MetaTrader 5
+        run: ./deploy/ci/install_mt5.ps1
+      - name: Probe (no account, no order)
+        if: env.CMD == 'probe'
+        run: python deploy/ci/mt5_probe.py
+      - name: Restore agent state (branch agent-state)
+        if: env.CMD != 'probe'
+        shell: bash
+        run: |
+          mkdir -p state
+          if git fetch -q --depth=1 origin agent-state 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C state
+            echo "state restored:"; ls -l state
+          else
+            echo "no agent-state branch yet: first run"
+          fi
+      - name: Start the MT5 terminal (logged in)
+        if: env.CMD != 'probe'
+        env:
+          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
+          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+        run: ./deploy/ci/start_mt5.ps1
+      - name: Agent ${{ env.CMD }}
+        if: env.CMD != 'probe'
+        env:
+          MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
+          MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+          MT5_SERVER: ${{ secrets.MT5_SERVER }}
+        run: python -m foxforex.cli --config config/mt5_demo.toml $env:CMD
+      - name: Summary
+        if: always() && env.CMD != 'probe'
+        shell: bash
+        run: |
+          {
+            echo "### Fox-Forex MT5 demo - $CMD"
+            echo '```'
+            python -m foxforex.cli --config config/mt5_demo.toml gate 2>/dev/null || echo "gate: no record yet"
+            [ -f state/mt5_journal.jsonl ] && tail -n 15 state/mt5_journal.jsonl
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save agent state (branch agent-state)
+        if: always() && env.CMD == 'run'
+        shell: bash
+        run: |
+          [ -n "$(ls -A state 2>/dev/null)" ] || exit 0
+          git config user.name "fox-forex-agent"
+          git config user.email "fox-forex-agent@users.noreply.github.com"
+          if git fetch -q --depth=1 origin agent-state 2>/dev/null; then
+            git worktree add -q --detach ../st FETCH_HEAD
+          else
+            git worktree add -q --detach ../st
+            (cd ../st && git checkout -q --orphan agent-state-new && git rm -rqf .)
+          fi
+          cp -f state/* ../st/
+          cd ../st
+          git add -A
+          git commit -qm "state $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "state unchanged"; exit 0; }
+          for i in 1 2 3 4; do git push -q origin HEAD:refs/heads/agent-state && break; sleep $((2**i)); done

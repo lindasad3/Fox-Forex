@@ -63,6 +63,7 @@ class MT5Broker(Broker):
         self.symbol_map = dict(symbol_map or {})
         self.fixed_offset = server_utc_offset
         self.clock = clock
+        self.sleep = sleep
         self._fill_override: dict[str, int] = {}
         kw = {}
         if path:
@@ -152,7 +153,7 @@ class MT5Broker(Broker):
             est = []
             for s in ("EURUSD", "GBPUSD"):
                 try:
-                    tick = self.mt5.symbol_info_tick(self.sym(s))
+                    tick = self._tick(self.sym(s))
                 except OrderRejected:
                     tick = None
                 if tick is None:
@@ -167,6 +168,14 @@ class MT5Broker(Broker):
             return self._offset
         return _ny_close_offset(now_dt)
 
+    def _tick(self, name: str):
+        for _ in range(4):
+            t = self.mt5.symbol_info_tick(name)
+            if t is not None and t.bid > 0:
+                return t
+            self.sleep(2.0)
+        return None
+
     def _to_utc(self, server_epoch) -> pd.Timestamp:
         return pd.to_datetime(server_epoch, unit="s", utc=True) - pd.Timedelta(hours=self.server_offset_hours())
 
@@ -175,7 +184,7 @@ class MT5Broker(Broker):
             return 1.0
         for name, inv in ((f"{ccy}USD", False), (f"USD{ccy}", True)):
             try:
-                tick = self.mt5.symbol_info_tick(self.sym(name))
+                tick = self._tick(self.sym(name))
             except OrderRejected:
                 continue
             if tick is not None and tick.bid > 0:
@@ -268,7 +277,17 @@ class MT5Broker(Broker):
 
         hours = {"H1": 1, "H4": 4, "D1": 24}[timeframe]
         n = int(count * hours * 1.45) + 48
-        rates = self.mt5.copy_rates_from_pos(self.sym(symbol), self.mt5.TIMEFRAME_H1, 0, n)
+        name = self.sym(symbol)
+        rates = self.mt5.copy_rates_from_pos(name, self.mt5.TIMEFRAME_H1, 0, n)
+        for _ in range(12):  # a freshly started terminal downloads history in the background
+            if rates is not None and len(rates) >= n:
+                break
+            self.sleep(5.0)
+            again = self.mt5.copy_rates_from_pos(name, self.mt5.TIMEFRAME_H1, 0, n)
+            grew = again is not None and (rates is None or len(again) > len(rates))
+            rates = again if again is not None else rates
+            if not grew and rates is not None and len(rates) > 0:
+                break  # nothing more coming: the server has no deeper history
         if rates is None or len(rates) == 0:
             raise RuntimeError(f"pas d'historique H1 pour {symbol}: {self.mt5.last_error()}")
         df = pd.DataFrame({
@@ -289,7 +308,7 @@ class MT5Broker(Broker):
     def quotes(self, symbols: list[str]) -> dict[str, tuple[float, float]]:
         out = {}
         for s in symbols:
-            t = self.mt5.symbol_info_tick(self.sym(s))
+            t = self._tick(self.sym(s))
             if t is not None:
                 out[s] = (float(t.bid), float(t.ask))
         return out
@@ -325,7 +344,9 @@ class MT5Broker(Broker):
     def market_order(self, symbol: str, units: int, stop_price: float, tag: str = "foxforex", comment: str = "") -> Fill:
         name = self.sym(symbol)
         info = self.mt5.symbol_info(name)
-        tick = self.mt5.symbol_info_tick(name)
+        tick = self._tick(name)
+        if tick is None:
+            raise OrderRejected(f"pas de cotation pour {name}")
         buy = units > 0
         price = tick.ask if buy else tick.bid
         sl = round(stop_price, info.digits)
