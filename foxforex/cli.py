@@ -31,7 +31,14 @@ def _broker(cfg: agent_mod.AgentConfig):
 
         o = dict(cfg.mt5)
         login = os.environ.get("MT5_LOGIN") or o.pop("login", None)
+        transport = os.environ.get("FOXFOREX_MT5_TRANSPORT") or o.get("transport", "api")
+        bridge = None
+        if transport == "files":  # FoxBridge.mq5 inside the terminal instead of the Python IPC link
+            from .broker.mt5_bridge import FileBridgeMT5
+
+            bridge = FileBridgeMT5(os.environ.get("FOXFOREX_BRIDGE_DIR") or o.get("bridge_dir"))
         return MT5Broker(
+            bridge,
             require="real" if cfg.mode == "live" else "demo",
             magic=o.get("magic", 20261210), deviation_points=o.get("deviation_points", 20),
             symbol_map=o.get("symbol_map"), server_utc_offset=o.get("server_utc_offset"),
