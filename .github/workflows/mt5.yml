@@ -46,9 +46,21 @@ jobs:
       - run: python -m pip install -r requirements-windows.txt
       - name: Install MetaTrader 5
         run: ./deploy/ci/install_mt5.ps1
+      - name: Diagnostics (no account, no order)
+        if: env.CMD == 'probe'
+        continue-on-error: true
+        run: ./deploy/ci/mt5_diag.ps1
       - name: Probe (no account, no order)
         if: env.CMD == 'probe'
         run: python deploy/ci/mt5_probe.py
+      - name: Upload diagnostics
+        if: always() && env.CMD == 'probe'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt5-diag
+          path: ${{ runner.temp }}/diag
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Restore agent state (branch agent-state)
         if: env.CMD != 'probe'
         shell: bash

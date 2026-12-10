@@ -10,7 +10,7 @@ import sys
 import MetaTrader5 as mt5
 
 path = os.environ.get("MT5_PATH")
-ok = mt5.initialize(path=path, timeout=120000) if path else mt5.initialize(timeout=120000)
+ok = mt5.initialize(path=path, portable=True, timeout=120000) if path else mt5.initialize(timeout=120000)
 print("initialize:", ok, mt5.last_error())
 if not ok:
     sys.exit(1)
